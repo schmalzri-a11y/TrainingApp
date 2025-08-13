@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Workout Logger</title>
+  <!-- Tailwind (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React 18 UMD + Babel for JSX in one file -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style> body{background:#0b1220} </style>
+</head>
+<body class="min-h-screen text-white">
+  <div id="root" class="p-4"></div>
+
+  <script type="text/babel">
+    const { useMemo, useState, useEffect } = React;
+
+    // -------------------- Presets --------------------
+    const WARMUP = [
+      "Banded External Rotations – 2×15–20 (elbow tucked)",
+      "Face Pulls – 2×12–15 (rotate hands back)",
+      "Scapular Wall Slides – 2×10",
+      "Banded Shoulder Dislocates – 2×10",
+    ];
+
+    const workouts = {
+      1: {
+        title: "Workout 1 – Chest/Shoulders/Biceps (with Shoulder Warm‑Up)",
+        warmup: WARMUP,
+        blocks: [
+          {
+            name: "Superset 1",
+            exercises: [
+              {
+                name: "Smith Incline Bench Press (slight incline; stop 2–4 cm above chest)",
+                sets: 5,
+                notes: "Myo-reps allowed if needed",
+                type: "weight-reps",
+              },
+              { name: "Lateral Raises", sets: 5, type: "weight-reps" }, // now weight-capable
+              { name: "Lying Cable Curls", sets: 5, type: "weight-reps" },
+            ],
+          },
+          {
+            name: "Superset 2",
+            exercises: [
+              { name: "Sitting Cable Fly (limit stretch; stop just behind torso)", sets: 3, type: "weight-reps" },
+              { name: "Sitting Cable Curls (behind body)", sets: 3, type: "weight-reps" },
+              { name: "Arnold Shoulder Press", sets: 3, type: "reps" },
+              { name: "DB Biceps Curl (finisher; same bells)", sets: 3, type: "reps" },
+            ],
+          },
+        ],
+      },
+      2: {
+        title: "Workout 2 – Back/Triceps/Abs",
+        blocks: [
+          {
+            name: "Superset 1",
+            exercises: [
+              { name: "Lat Pulldown (front)", sets: 5, type: "weight-reps" },
+              { name: "Triceps OH Extension (curl bar cable)", sets: 5, type: "weight-reps" },
+              { name: "Hanging Leg Raises", sets: 5, type: "reps" },
+            ],
+          },
+          {
+            name: "Superset 2",
+            exercises: [
+              { name: "T‑Bar Row (close grip)", sets: 3, type: "weight-reps" },
+              { name: "Incline Lying Triceps Extension (curl bar)", sets: 3, type: "weight-reps" },
+            ],
+          },
+          { name: "Dropset", exercises: [ { name: "Triceps Extension Drops (→ 20 kg in 5 kg steps)", sets: 1, type: "text" } ] },
+        ],
+      },
+      3: {
+        title: "Workout 3 – Pressing Day (with Shoulder Warm‑Up)",
+        warmup: WARMUP,
+        blocks: [
+          {
+            name: "Superset 1",
+            exercises: [
+              { name: "Flat Bench – 2s pause at chest (Paused Bench Plan)", sets: 5, type: "weight-reps" },
+              { name: "Around‑the‑World DB Raise", sets: 5, type: "weight-reps" }, // now weight-capable too
+              { name: "Lying Cable Curls (curl bar)", sets: 5, type: "weight-reps" },
+            ],
+          },
+          {
+            name: "Additional",
+            exercises: [
+              { name: "Standing Cable Fly (stop just behind torso)", sets: 3, type: "weight-reps" },
+              { name: "Standing Cable Curls (behind body)", sets: 3, type: "weight-reps" },
+              { name: "Standing Military Press (curl bar)", sets: 3, type: "weight-reps" },
+              { name: "Curls w/ Military‑Press weight", sets: 3, type: "reps" },
+            ],
+          },
+        ],
+      },
+      4: {
+        title: "Workout 4 – Back/Triceps/Abs",
+        blocks: [
+          {
+            name: "Superset 1",
+            exercises: [
+              { name: "1‑Arm Lat Pulldown (supinated → pronated)", sets: 5, type: "weight-reps" },
+              { name: "Skullcrushers", sets: 5, type: "weight-reps" },
+              { name: "Close‑Grip Bench (same weight as skullcrushers)", sets: 5, type: "weight-reps" },
+              { name: "Bench Leg Raises (negatives)", sets: 4, type: "reps" },
+              { name: "Dragon Crunches", sets: 1, type: "reps" },
+            ],
+          },
+          {
+            name: "Superset 2",
+            exercises: [
+              { name: "Wide‑Grip Lat Row", sets: 3, type: "weight-reps" },
+              { name: "Incline Rope Triceps Pushdown", sets: 3, type: "weight-reps" },
+            ],
+          },
+          { name: "Finisher", exercises: [ { name: "Kneeling Rope Face Pulls", sets: 3, type: "weight-reps" }, { name: "Standing Cable Curls", sets: 3, type: "weight-reps" } ] },
+        ],
+      },
+    };
+
+    // -------------------- Helpers --------------------
+    const todayISO = () => new Date().toISOString().slice(0, 10);
+    const key = (date) => `workout-log:${date}`;
+
+    function useLocalState(date) {
+      const [data, setData] = useState(() => {
+        try {
+          const raw = localStorage.getItem(key(date));
+          return raw ? JSON.parse(raw) : {};
+        } catch { return {}; }
+      });
+      useEffect(() => { try { localStorage.setItem(key(date), JSON.stringify(data)); } catch {} }, [date, data]);
+      return [data, setData];
+    }
+
+    const TextField = ({ value, onChange, placeholder }) => (
+      <input className="w-full rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+             value={value || ""} onChange={(e)=>onChange(e.target.value)} placeholder={placeholder} />
+    );
+
+    // -------------------- Block with vertical sets & add-set --------------------
+    function Block({ block, path, data, setData }) {
+      const get = (p) => p.reduce((o, k) => (o ? o[k] : undefined), data);
+      const set = (p, v) => setData((d) => {
+        const copy = JSON.parse(JSON.stringify(d || {}));
+        let cur = copy; for (let i=0;i<p.length-1;i++){ if(!cur[p[i]]) cur[p[i]]={}; cur = cur[p[i]]; }
+        cur[p[p.length-1]] = v; return copy;
+      });
+
+      const addSet = (ei) => {
+        const setsPath = [...path, ei, "sets"];
+        const sets = get(setsPath) || [];
+        set(setsPath, [...sets, {}]);
+      };
+
+      const removeLast = (ei) => {
+        const setsPath = [...path, ei, "sets"];
+        const sets = (get(setsPath) || []).slice(0, -1);
+        set(setsPath, sets);
+      };
+
+      return (
+        <div className="rounded-2xl bg-slate-900/60 p-4 shadow-sm ring-1 ring-slate-800">
+          <h3 className="mb-3 text-lg font-semibold">{block.name}</h3>
+          <div className="space-y-6">
+            {block.exercises.map((ex, ei) => {
+              const sets = get([...path, ei, "sets"]) || [];
+              return (
+                <div key={ei} className="rounded-xl border border-slate-800 p-3">
+                  <div className="mb-2 text-sm font-medium">{ex.name}</div>
+
+                  <div className="space-y-2">
+                    {sets.map((s, si) => (
+                      <div key={si} className="flex items-center gap-2 rounded-lg bg-slate-800/60 p-2">
+                        <div className="w-14 text-xs text-slate-300">Set {si+1}</div>
+                        {ex.type !== "reps" && (
+                          <TextField value={s.w} onChange={(v)=>{
+                            const newSets = [...sets]; newSets[si] = { ...(newSets[si]||{}), w:v }; set([...path, ei, "sets"], newSets);
+                          }} placeholder="kg (optional)" />
+                        )}
+                        <TextField value={s.r} onChange={(v)=>{
+                          const newSets = [...sets]; newSets[si] = { ...(newSets[si]||{}), r:v }; set([...path, ei, "sets"], newSets);
+                        }} placeholder="reps / notes (myo, ROM)" />
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <button onClick={()=>addSet(ei)} className="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-700">Add set</button>
+                    {sets.length>0 && (
+                      <button onClick={()=>removeLast(ei)} className="rounded-lg bg-slate-700 px-3 py-1 text-xs font-medium text-white hover:bg-slate-600">Remove last</button>
+                    )}
+                  </div>
+
+                  {ex.notes && <div className="mt-2 text-xs text-slate-400">{ex.notes}</div>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
+    function Header({ date, setDate, workoutId, setWorkoutId, pain, setPain, bodyweight, setBodyweight }) {
+      return (
+        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+          <div className="flex flex-col gap-2 md:flex-row md:items-end">
+            <div>
+              <div className="text-xs text-slate-300">Date</div>
+              <input type="date" className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-white" value={date} onChange={(e)=>setDate(e.target.value)} />
+            </div>
+            <div>
+              <div className="text-xs text-slate-300">Workout</div>
+              <select className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-white" value={workoutId} onChange={(e)=>setWorkoutId(Number(e.target.value))}>
+                {[1,2,3,4].map(id => (<option key={id} value={id}>{`Workout ${id}`}</option>))}
+              </select>
+            </div>
+            <div>
+              <div className="text-xs text-slate-300">Bodyweight (kg)</div>
+              <input className="w-28 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-white" value={bodyweight} onChange={(e)=>setBodyweight(e.target.value)} placeholder="e.g. 90.4" />
+            </div>
+            {(workoutId === 1 || workoutId === 3) && (
+              <div>
+                <div className="text-xs text-slate-300">Shoulder Pain (0–10)</div>
+                <input className="w-24 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-white" value={pain} onChange={(e)=>setPain(e.target.value)} placeholder="0–10" />
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    function ExportBar({ date, data }) {
+      const [copied, setCopied] = useState(false);
+      const text = useMemo(() => `Workout Log — ${date}\n\n${JSON.stringify(data, null, 2)}`,[date, data]);
+      const download = (filename, contents, type) => {
+        const blob = new Blob([contents], { type });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a"); a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url);
+      };
+      const toCSV = () => {
+        const rows = [["date","workout","block","exercise","set","kg","reps/notes"]];
+        Object.entries(data?.entries || {}).forEach(([wi, wv]) => {
+          (wv.blocks || []).forEach((b) => {
+            (b.exercises || []).forEach((ex) => {
+              (ex.sets || []).forEach((s, si) => {
+                rows.push([date, `Workout ${wi}`, b.name, ex.name, si+1, s.w || "", s.r || ""]);
+              })
+            })
+          })
+        });
+        return rows.map(r => r.map(v => `"${String(v).replaceAll('"','""')}"`).join(",")).join("\n");
+      };
+      return (
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={()=>{ navigator.clipboard.writeText(text); setCopied(true); setTimeout(()=>setCopied(false), 1500); }} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow hover:bg-indigo-700">Copy JSON</button>
+          <button onClick={()=>download(`workout-${date}.json`, JSON.stringify(data, null, 2), "application/json")} className="rounded-xl bg-slate-800 px-4 py-2 text-sm font-medium text-white shadow hover:bg-slate-700">Download JSON</button>
+          <button onClick={()=>download(`workout-${date}.csv`, toCSV(), "text/csv")} className="rounded-xl bg-slate-200 px-4 py-2 text-sm font-medium text-slate-900 shadow hover:bg-white">Download CSV</button>
+          {copied && <span className="text-xs text-green-400">Copied!</span>}
+        </div>
+      );
+    }
+
+    function App() {
+      const [date, setDate] = useState(todayISO());
+      const [workoutId, setWorkoutId] = useState(1);
+      const [pain, setPain] = useState("");
+      const [bodyweight, setBodyweight] = useState("");
+      const [data, setData] = useLocalState(date);
+
+      const preset = workouts[workoutId];
+
+      useEffect(() => {
+        setData((d) => {
+          const copy = JSON.parse(JSON.stringify(d || {}));
+          copy.entries = copy.entries || {};
+          copy.entries[workoutId] = copy.entries[workoutId] || { blocks: preset.blocks.map(b => ({ name: b.name, exercises: b.exercises.map(ex => ({ name: ex.name, sets: Array.from({length: ex.sets}).map(()=>({})) })) })) };
+          copy.meta = { ...(copy.meta||{}), pain: copy.meta?.pain ?? "", bodyweight: copy.meta?.bodyweight ?? "" };
+          return copy;
+        });
+      }, [workoutId]);
+
+      useEffect(() => { setData((d) => ({ ...(d||{}), meta: { ...(d?.meta||{}), pain, bodyweight } })); }, [pain, bodyweight]);
+
+      return (
+        <div className="mx-auto max-w-4xl p-4">
+          <h1 className="mb-1 text-2xl font-bold">Workout Logger</h1>
+          <p className="mb-4 text-sm text-slate-300">Fast logging for your 4-session split. Saves locally. Export as JSON/CSV for sharing.</p>
+
+          <Header date={date} setDate={setDate} workoutId={workoutId} setWorkoutId={setWorkoutId} pain={pain} setPain={setPain} bodyweight={bodyweight} setBodyweight={setBodyweight} />
+
+          {preset?.warmup && (
+            <div className="my-4 rounded-2xl bg-indigo-900/30 p-4">
+              <div className="mb-2 text-sm font-semibold">Shoulder Warm‑Up</div>
+              <ul className="list-disc pl-5 text-sm text-indigo-100">
+                {preset.warmup.map((w, i) => (<li key={i}>{w}</li>))}
+              </ul>
+            </div>
+          )}
+
+          <div className="mt-4 space-y-6">
+            {preset.blocks.map((block, bi) => (
+              <Block key={bi} block={block} path={["entries", workoutId, "blocks", bi, "exercises"]} data={data} setData={setData} />
+            ))}
+          </div>
+
+          <div className="mt-6 flex items-center justify-between gap-2">
+            <ExportBar date={date} data={data} />
+            <button onClick={()=>setData({})} className="rounded-xl bg-rose-600/10 px-3 py-2 text-xs font-medium text-rose-300 hover:bg-rose-600/20">Clear Day</button>
+          </div>
+
+          <div className="mt-8 rounded-2xl bg-slate-800 p-4 text-sm text-slate-200">
+            <div className="mb-1 font-semibold">Paused Bench Plan (Workout 3)</div>
+            <p>Start at ~90 kg with a strict 2 s pause on chest. Run double progression: 3×8 → 3×9 → 3×10, then +2.5 kg and repeat. Deload chest for 1 week if you fail to match beats for 2 straight weeks or pain rises.</p>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
